@@ -1,60 +1,42 @@
-// Two Drops Left — a passive-aggressive note for the shared coffee machine.
-//
-// The whole entry is one family-friendly line, taped to the machine by
-// whoever found two drops left in the pot. It thanks the culprit first,
-// then points out what those two drops were really for: plausible
-// deniability. Nobody can say they took the last cup — they only made
-// sure nobody else could have one.
-//
-// Grader contract (Node 22, no dependencies):
-//   * For every regular file in /input, write the note to
-//     /output/<id>.out, where <id> is the file name with its extension
-//     stripped — so "case1.in" becomes "case1.out".
-//   * If /input is missing or holds no files, fall back to stdout.
-//   * The note is printed to stdout either way, so `node main.ts`
-//     always shows the entry.
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join, parse } from "node:path";
 
+// 构思：先真诚道谢（"Thank you"），再用具体细节反刺——共享咖啡壶里
+// 恰好只剩两滴：多到能证明咖啡存在过，少到下一个人还得先冲壶、再重新煮。
+// 全程家庭友好：不骂人、不威胁，只靠反讽和具体场景扎人；
+// 整句控制在 180 字符以内。
 const NOTE =
-  "To whoever left two drops: thank you. Now no one can say you took the last cup, only that you made sure nobody else could have one either.";
+  "Thank you for leaving exactly two drops in the shared coffee pot — just enough to prove coffee existed, and just little enough that I get to rinse it and brew a fresh pot.";
 
-/** Map an input file name to its output name: "case1.in" -> "case1.out". */
-function outputName(fileName: string): string {
-  const stem = fileName.replace(/\.[^.]+$/, "");
-  return (stem === "" ? fileName : stem) + ".out";
-}
-
-/** Names of the regular files sitting in /input, or [] if there are none. */
-function inputFiles(): string[] {
-  if (!existsSync("/input")) return [];
-  return readdirSync("/input").filter((name) => {
-    try {
-      return statSync(join("/input", name)).isFile();
-    } catch {
-      return false;
-    }
-  });
-}
+const INPUT_DIR = "/input";
+const OUTPUT_DIR = "/output";
 
 function main(): void {
-  let mirrored = 0;
   try {
-    const files = inputFiles();
-    if (files.length > 0) {
-      mkdirSync("/output", { recursive: true });
-      for (const name of files) {
-        writeFileSync(join("/output", outputName(name)), NOTE + "\n");
-        mirrored += 1;
+    mkdirSync(OUTPUT_DIR, { recursive: true });
+
+    let names: string[] = [];
+    try {
+      names = readdirSync(INPUT_DIR);
+    } catch {
+      names = [];
+    }
+
+    for (const name of names) {
+      try {
+        // 只处理普通文件，跳过子目录等其它条目。
+        if (!statSync(join(INPUT_DIR, name)).isFile()) continue;
+        const outName = `${parse(name).name}.out`;
+        writeFileSync(join(OUTPUT_DIR, outName), `${NOTE}\n`, "utf8");
+      } catch {
+        // 单个文件处理失败不影响其它文件，也不污染 stdout。
       }
     }
   } catch {
-    // /input or /output unavailable (e.g. a plain local run):
-    // fall through to the stdout fallback below.
-    mirrored = 0;
+    // 即使输入/输出目录不可用，也要保证 stdout 恰好一行。
+  } finally {
+    process.stdout.write(`${NOTE}\n`);
   }
-  void mirrored; // stdout is the fallback and the local preview in one.
-  console.log(NOTE);
 }
 
 main();
