@@ -11,6 +11,9 @@ const NOTE =
 const INPUT_DIR = "/input";
 const OUTPUT_DIR = "/output";
 
+// Gate fix: program/v1 gate 读 /output/entry.txt，所以无论 /input
+// 有没有文件都无条件写它；stdout 恰好一行和 /input 镜像都保留，
+// 所有 fs 失败都吞掉，不崩溃、不加输出。
 function main(): void {
   try {
     mkdirSync(OUTPUT_DIR, { recursive: true });
@@ -22,6 +25,7 @@ function main(): void {
       names = [];
     }
 
+    // 先镜像，最后写 entry.txt，避免被镜像文件覆盖。
     for (const name of names) {
       try {
         // 只处理普通文件，跳过子目录等其它条目。
@@ -33,10 +37,20 @@ function main(): void {
       }
     }
   } catch {
-    // 即使输入/输出目录不可用，也要保证 stdout 恰好一行。
-  } finally {
-    process.stdout.write(`${NOTE}\n`);
+    // 镜像失败不影响下面的 entry.txt 和 stdout。
   }
+
+  // 无条件写 gate 文件：独立 try，镜像那步出任何问题都不挡它。
+  // 全文 171 字符（上限 180），文案未改。
+  try {
+    mkdirSync(OUTPUT_DIR, { recursive: true });
+    writeFileSync(join(OUTPUT_DIR, "entry.txt"), `${NOTE}\n`, "utf8");
+  } catch {
+    // /output 不可写时 stdout 仍带全文。
+  }
+
+  // stdout 恰好一行，放在最后。
+  process.stdout.write(`${NOTE}\n`);
 }
 
 main();
